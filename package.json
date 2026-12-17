@@ -1,0 +1,16 @@
+{
+  "dependencies": {},
+  "devDependencies": {
+    "@commitlint/cli": "^21.2.4",
+    "@commitlint/config-conventional": "^21.2.4",
+    "@cspell/dict-dart": "^2.3.2",
+    "@cspell/dict-flutter": "^1.1.1",
+    "@cspell/dict-software-terms": "^5.4.8",
+    "cspell": "^10.4.0",
+    "husky": "^9.1.7"
+  },
+  "scripts": {
+    "clean": "git clean -xdf node_modules",
+    "prepare": "husky"
+  }
+}

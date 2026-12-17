@@ -1,0 +1,25 @@
+name: webview
+description: "A new Flutter project."
+publish_to: "none"
+version: 0.1.0
+
+environment:
+  flutter: ^3.47.0
+  sdk: ^3.13.0
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # 6.1.5 は AGP 9 で廃止された proguard-android.txt を参照してビルドできない。
+  flutter_inappwebview: 6.2.0-beta.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  yumemi_lints: ^4.5.1
+
+flutter:
+  uses-material-design: true

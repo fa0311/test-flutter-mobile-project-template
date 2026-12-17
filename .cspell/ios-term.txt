@@ -1,0 +1,5 @@
+xcassets
+xcworkspace
+xcodes
+lproj
+appiconset

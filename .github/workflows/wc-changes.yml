@@ -1,0 +1,162 @@
+name: "Check for changes in paths"
+
+on:
+  workflow_call:
+    outputs:
+      gen:
+        value: ${{ jobs.changes.outputs.gen }}
+      any:
+        value: ${{ jobs.changes.outputs.any }}
+      actions:
+        value: ${{ jobs.changes.outputs.actions }}
+      dprint:
+        value: ${{ jobs.changes.outputs.dprint }}
+      markdown:
+        value: ${{ jobs.changes.outputs.markdown }}
+      openapi:
+        value: ${{ jobs.changes.outputs.openapi }}
+      openapi_diff:
+        value: ${{ jobs.changes.outputs.openapi_diff }}
+      src:
+        value: ${{ jobs.changes.outputs.src }}
+      spell:
+        value: ${{ jobs.changes.outputs.spell }}
+      ai_skills:
+        value: ${{ jobs.changes.outputs.ai_skills }}
+      vulnerabilities:
+        value: ${{ jobs.changes.outputs.vulnerabilities }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+      contents: read
+    outputs:
+      any: ${{ steps.filter.outputs.changes != '[]' }}
+      actions: ${{ steps.filter.outputs.actions }}
+      dprint: ${{ steps.filter.outputs.dprint }}
+      gen: ${{ steps.filter.outputs.gen }}
+      markdown: ${{ steps.filter.outputs.markdown }}
+      openapi: ${{ steps.filter.outputs.openapi }}
+      openapi_diff: ${{ steps.filter.outputs.openapi_diff }}
+      src: ${{ steps.filter.outputs.src }}
+      spell: ${{ steps.filter.outputs.spell }}
+      ai_skills: ${{ steps.filter.outputs.ai_skills }}
+      vulnerabilities: ${{ steps.filter.outputs.vulnerabilities }}
+    steps:
+      # https://github.com/marketplace/actions/checkout
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # merge queue の paths-filter は base_sha を git で比較する。
+          # 全履歴を checkout 中に取るので、後続の git fetch は不要になる。
+          # 数値の 0 は式の中で偽になるため、深さは文字列で渡す。
+          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
+          # paths-filter は --no-renames --name-status で比較し、ファイルの中身を読まない。
+          # そのため履歴はコミットとツリーだけ取り、過去の blob は取らない。
+          filter: ${{ github.event_name == 'merge_group' && 'blob:none' || '' }}
+
+      # https://github.com/marketplace/actions/paths-changes-filter
+      - name: Paths Changes Filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            actions:
+              - '.github/actions/**/action.yml'
+              - '.github/actions/**/action.yaml'
+              - '.github/workflows/*.yml'
+              - '.github/workflows/*.yaml'
+              # zizmor のバージョンを上げたときも検査する
+              - 'mise.toml'
+              - 'mise.lock'
+            dprint:
+              - "**.json"
+              - "**.jsonc"
+              - "**.md"
+              - "**.toml"
+              - "**.yml"
+              - "**.yaml"
+            gen:
+              - "**.dart"
+              - "**.yaml"
+              - "**/pubspec.lock"
+              # コード生成の元になる Dart 以外のファイル
+              # slang が読む i18n の定義
+              - "**/*.i18n.json"
+              # アセット。flutter_gen が読まない launcher_icon などにも当たる
+              - "**/assets/**"
+              # レイヤー図の自動生成先。手編集やマージ崩れによる layers.yaml との乖離を diff-gen で検知する
+              - "docs/ARCHITECTURE.md"
+            markdown:
+              - "**.md"
+            openapi:
+              - "openapi/**"
+              - "packages/api/**"
+              - ".github/workflows/wc-check-openapi.yaml"
+              # 依存や解析の設定、実行環境が変わったときも、生成したクライアントを検証する
+              - "pubspec.yaml"
+              - "pubspec.lock"
+              - "analysis_options.yaml"
+              - "layers.yaml"
+              - "tools/layer_lint/**"
+              - ".github/actions/setup-application-runtime/**"
+            # 仕様書の変更を PR にコメントする。仕様書から別のファイルを $ref で参照していても拾えるよう、openapi の下を広く見る
+            openapi_diff:
+              - "openapi/**"
+              - "scripts/report-openapi-diff.sh"
+              - ".github/workflows/wc-report-openapi-diff.yaml"
+            src:
+              - "**.dart"
+              - "**.yaml"
+              - "**/pubspec.lock"
+              - "scripts/**"
+              - "tools/**"
+              - ".reviewdog.yml"
+              # Flutter のバージョンを上げたときも、解析とテスト、check-layer-lint.sh のプラグインの動作を検証する
+              - "mise.toml"
+            spell:
+              - "**.md"
+              - "**.yaml"
+              - "**.yml"
+              - "**.dart"
+              # cspell の設定や実行環境が変わったときも検証する
+              - "cspell.jsonc"
+              - ".cspell/**"
+              - ".reviewdog.yml"
+              - "package.json"
+              - "bun.lock"
+              - "mise.toml"
+              - "mise.lock"
+            ai_skills:
+              - ".agents/**"
+              - ".claude/**"
+              - ".config/dart_skills/**"
+              - "scripts/sync-ai-skills.sh"
+              - ".gitattributes"
+              - ".github/workflows/wc-check-ai-skills.yaml"
+            vulnerabilities:
+              - "pubspec.lock"
+              - "tools/layer_lint/pubspec.lock"
+              - "bun.lock"
+              - "tools/launcher_icons/pubspec.lock"
+              - "osv-scanner.toml"
+              - ".github/workflows/wc-check-vulnerabilities.yaml"
+              - "mise.toml"
+              - "mise.lock"
+              # mise が mise.toml のほかに読む設定と、mise.toml を読むかを変える .miserc.toml。
+              # 足した PR は、mise.toml 以外を読むか mise.toml を読まなくなれば、check-vulnerabilities で失敗にする
+              - "mise.*.toml"
+              - ".mise.toml"
+              - ".mise.*.toml"
+              - "mise/**"
+              - ".mise/**"
+              - ".config/mise.toml"
+              - ".config/mise.*.toml"
+              - ".config/mise/**"
+              - ".tool-versions"
+              - ".miserc.toml"
+              - ".config/miserc.toml"

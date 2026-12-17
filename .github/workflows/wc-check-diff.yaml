@@ -1,0 +1,69 @@
+name: Check generated code is latest
+
+on:
+  workflow_call:
+    inputs:
+      diff-packages:
+        description: "slang の生成を差分パッケージだけに絞るかどうか"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      # https://github.com/actions/checkout
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # 既定ブランチとの差分を取るため、全履歴と refs/remotes/origin/<既定ブランチ> を取得する。浅くすると origin/HEAD...HEAD を解決できない
+          fetch-depth: 0
+
+      # actions/checkout は origin/HEAD を作らないため、取得済みの既定ブランチを指すように設定する
+      - name: Set origin/HEAD
+        if: ${{ inputs.diff-packages }}
+        run: git symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/${DEFAULT_BRANCH}"
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+
+      - name: Setup Application Runtime
+        uses: $/.github/actions/setup-application-runtime
+
+      # https://github.com/actions/cache
+      - name: Cache build runner
+        id: cache-build-runner
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        env:
+          # create-cache.yaml の create-build-runner とキーと path をそろえる
+          cache-name: build-runner-workspace
+        with:
+          # build_runner build --workspace はルートの .dart_tool/build だけを使う
+          path: .dart_tool/build
+          key: ${{ runner.os }}-${{ env.cache-name }}-${{ hashFiles('mise.toml', '**/pubspec.yaml', '**/pubspec.lock') }}
+          restore-keys: ${{ runner.os }}-${{ env.cache-name }}-
+
+      - name: Regenerate code
+        run: |
+          if [ "${{ inputs.diff-packages }}" = "true" ]; then
+            dart run melos run gen:diff:default
+          else
+            dart run melos run gen
+          fi
+
+      # ルートと、yumemi_lints を依存に直接書いたパッケージ（ワークスペース外の tools/layer_lint を含む）の analysis_options.yaml の include: を書き直す。
+      # パッケージの environment は melos bootstrap が書き込むため、bootstrap の後に実行する。詳しくは docs/CI.md を見る
+      - name: Update yumemi_lints
+        run: |
+          dart run melos run update:yumemi_lints --no-select
+          if [ -f tools/layer_lint/pubspec.yaml ]; then
+            (cd tools/layer_lint && dart run yumemi_lints update)
+          fi
+
+      - name: Check difference
+        run: |
+          git add -N .
+          git diff --name-only --exit-code
